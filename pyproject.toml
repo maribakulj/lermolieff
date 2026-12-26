@@ -1,6 +1,6 @@
 [project]
 name = "lermolieff"
-version = "0.1.0"
+version = "0.2.0"
 description = "Iconclass codes for images from a frozen image encoder and a small trained head"
 readme = "README.md"
 license = "MIT"
@@ -21,4 +21,4 @@ build-backend = "setuptools.build_meta"
 packages = ["lermolieff"]
 
 [tool.setuptools.package-data]
-lermolieff = ["resultats/*.json"]
+lermolieff = ["resultats/*.json", "iconclass_tree.json.gz"]

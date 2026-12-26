@@ -10,9 +10,8 @@ import argparse
 import json
 
 import torch
-from PIL import Image
 
-from .encoders import ENCODERS, feature_config, load_encoder
+from .encoders import ENCODERS, feature_config, load_encoder, open_image
 from .head import Head
 
 
@@ -28,7 +27,7 @@ def main() -> None:
     features = load_encoder(name, dev)
     for i in range(0, len(a.images), 16):
         files = a.images[i:i + 16]
-        codes = head.predict(features([Image.open(f) for f in files]).astype("float32"), a.threshold)
+        codes = head.predict(features([open_image(f) for f in files]).astype("float32"), a.threshold)
         for f, c in zip(files, codes, strict=True):
             print(json.dumps({"file": f, "codes": c}, ensure_ascii=False))
 

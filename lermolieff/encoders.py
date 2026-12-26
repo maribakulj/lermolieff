@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 
 ENCODERS = {
     "c-radio": ("nvidia/C-RADIOv3-L", "9d0413465e8a91e67bbf2c1ad342815478d1b906",
@@ -18,17 +18,57 @@ def feature_config(name: str) -> str:
     return "{}@{}{}".format(*ENCODERS[name])
 
 
+GREY = (128, 128, 128)
+MAX_PIXELS = 1_000_000_000  # refuse larger images (about 3 GB once decoded) rather than exhaust memory
+
+
+def open_image(path, max_pixels: int = MAX_PIXELS) -> Image.Image:
+    """Open an image of any size up to max_pixels, decoded and turned upright.
+
+    Pillow refuses images above about 179 megapixels (its guard against decompression bombs); large museum scans pass that limit.
+    Up to max_pixels the image is opened, and a JPEG above Pillow's limit is decoded at a reduced scale (at least 1,792 px on its
+    short side, four times the input size of the encoders). Smaller images are decoded in full, as in training. Not thread-safe:
+    Pillow's limit is global and is lifted while the header is read.
+    """
+    limit = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = None  # the check below replaces it
+    try:
+        im = Image.open(path)  # reads the header only
+        if im.width * im.height > max_pixels:
+            raise ValueError(f"{path}: {im.width} x {im.height} pixels, above max_pixels={max_pixels:,}")
+        if limit and im.width * im.height > limit and im.format == "JPEG":
+            k = 1792 / min(im.size)
+            im.draft(None, (round(im.width * k), round(im.height * k)))
+        im.load()
+    finally:
+        Image.MAX_IMAGE_PIXELS = limit
+    return ImageOps.exif_transpose(im)
+
+
+def to_rgb(im: Image.Image) -> Image.Image:
+    """RGB, with transparent areas laid on the same mid grey as the padding (not on black)."""
+    if im.mode == "RGB":
+        return im
+    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        im = im.convert("RGBA")
+        return Image.alpha_composite(Image.new("RGBA", im.size, GREY + (255,)), im).convert("RGB")
+    return im.convert("RGB")
+
+
 def square(im: Image.Image) -> Image.Image:
-    """Pad to a square on mid grey, then 448 px bicubic."""
-    im = im.convert("RGB")
+    """Upright (EXIF orientation), RGB on grey, padded to a square on mid grey, then 448 px bicubic."""
+    im = to_rgb(ImageOps.exif_transpose(im))
     s = max(im.size)
-    c = Image.new("RGB", (s, s), (128, 128, 128))
+    c = Image.new("RGB", (s, s), GREY)
     c.paste(im, ((s - im.width) // 2, (s - im.height) // 2))
     return c.resize((448, 448), Image.BICUBIC)
 
 
-def load_encoder(name: str, device: str):
+def load_encoder(name: str, device="cpu"):
+    """The feature function of an encoder; device is any torch device ("cuda", "cuda:1", torch.device(...)), fp16 on CUDA."""
     repo, rev, _ = ENCODERS[name]
+    device = torch.device(device)
+    cuda = device.type == "cuda"  # 0.1 tested device == "cuda": "cuda:1" or a torch.device silently ran in fp32
     if name == "c-radio":
         from transformers import AutoModel, CLIPImageProcessor
 
@@ -38,7 +78,7 @@ def load_encoder(name: str, device: str):
         @torch.no_grad()
         def features(images):
             px = processor(images=[square(i) for i in images], return_tensors="pt", do_resize=False).pixel_values.to(device)
-            with torch.autocast("cuda", dtype=torch.float16, enabled=device == "cuda"):  # RADIO normalises its input itself
+            with torch.autocast("cuda", dtype=torch.float16, enabled=cuda):  # RADIO normalises its input itself
                 summary, spatial = model(px)
             v = torch.cat([torch.nn.functional.normalize(summary.float(), dim=-1),
                            torch.nn.functional.normalize(spatial.float().mean(1), dim=-1)], 1)
@@ -58,7 +98,7 @@ def load_encoder(name: str, device: str):
     @torch.no_grad()
     def features(images):
         x = torch.stack([to_t(square(i)) for i in images]).to(device)
-        with torch.autocast("cuda", dtype=torch.float16, enabled=device == "cuda"):
+        with torch.autocast("cuda", dtype=torch.float16, enabled=cuda):
             tokens = model.forward_features(x)
         v = tokens[:, getattr(model, "num_prefix_tokens", 0):].float().mean(1)  # mean of the patch tokens (timm's own pooling)
         return torch.nn.functional.normalize(v, dim=-1).cpu().numpy().astype(np.float16)

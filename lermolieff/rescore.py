@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .hierarchy import most_specific, notation_ancestors
 from .measure import exact, hier_f1, paired_bootstrap
 
 HERE = Path(__file__).resolve().parent / "resultats"  # installed with the package
@@ -26,10 +27,13 @@ PREDS_SHA = {"passk/sft4b_1ep.json": "403ff638e4a43b37f14136ab2fc4cb8bc91b66ba77
 
 
 def report(gt, systems, groups=None, reference="c-radio"):
+    """hier_f1: ancestors from the official tree (0.2); hier_f1_notation: ancestors read from the notation (the measure of 0.1)."""
     out = {}
     scores = {n: np.array([hier_f1(g, p) for g, p in zip(gt, preds, strict=True)]) for n, preds in systems.items()}
     for n, preds in systems.items():
-        out[n] = {"hier_f1": round(float(scores[n].mean()), 4), "exact_f1": round(exact(gt, preds)["f1"], 4)}
+        notation = np.mean([hier_f1(g, p, notation_ancestors) for g, p in zip(gt, preds, strict=True)])
+        out[n] = {"hier_f1": round(float(scores[n].mean()), 4), "hier_f1_notation": round(float(notation), 4),
+                  "exact_f1": round(exact(gt, preds)["f1"], 4), "codes_per_image": round(float(np.mean([len(p) for p in preds])), 2)}
         if n != reference:
             out[n][f"minus_{reference}"] = paired_bootstrap(scores[n], scores[reference], groups)
     return out
@@ -42,7 +46,9 @@ def icai() -> dict:
     table = pq.read_table(hf_hub_download(DATASET, "data/test-00000-of-00001.parquet", repo_type="dataset", revision=REVISION),
                           columns=["label"])
     gt = table.column("label").to_pylist()
-    systems = {v: json.load(open(HERE / f"icai788_{v}_predictions.json"))["T_head"] for v in ("c-radio", "pe-spatial")}
+    # the heads' published codes, with the rule of 0.2 for implied codes (an ancestor in the tree of another code is dropped)
+    systems = {v: [most_specific(p) for p in json.load(open(HERE / f"icai788_{v}_predictions.json"))["T_head"]]
+               for v in ("c-radio", "pe-spatial")}
     for f, want in PREDS_SHA.items():
         path = hf_hub_download(PREDS, f, repo_type="dataset", revision=PREDS_REVISION)
         assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == want, f
