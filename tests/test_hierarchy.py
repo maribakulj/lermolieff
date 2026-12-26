@@ -36,8 +36,28 @@ def test_names_and_templates():
 def test_invalid_codes_take_their_longest_valid_prefix():
     for c in ("41AA", "41AA3", "41CC", "46AA1", "43C133", "44A1(+4)(HAARLEM)"):
         assert not valid(c)
-    assert ancestors("41AA3") == {"4", "41", "41AA3"}
+    assert ancestors("41AA3") == {"4", "41", "41A", "41AA3"}
     assert ancestors("44A1(+4)(HAARLEM)") == ancestors("44A1(+4)") | {"44A1(+4)(HAARLEM)"}
+    # an undefined key invents no shorter key
+    assert not valid("25F23(+9999)") and ancestors("25F23(+9999)") == ancestors("25F23") | {"25F23(+9999)"}
+    assert ancestors("41AA3(+1)") == {"4", "41", "41A", "41AA3(+1)"}
+
+
+def test_long_garbage_does_not_recurse():
+    c = "25F23" + "1" * 3000
+    assert not valid(c) and ancestors(c) == ancestors("25F23") | {c}
+
+
+def test_filled_name_followed_by_digits_and_key():
+    for c in ("61B2(PIUS VI)11(+1)", "61BB2(HURREM SULTAN)1(+522)", "11HH(PAUL)0(+1)"):
+        assert valid(c), c
+    assert {"61BB2(HURREM SULTAN)1(+52)", "61BB2(HURREM SULTAN)1(+5)", "61BB2"} <= ancestors("61BB2(HURREM SULTAN)1(+522)")
+
+
+def test_keys_that_take_a_name():
+    assert valid("43C(+4(BALL))") and valid("25D31(+3(gold))")
+    assert {"25D31", "25D31(+3)"} <= ancestors("25D31(+3(gold))")
+    assert not valid("25D31(+7(gold))")
 
 
 ALL = Path(os.environ.get("ICONCLASS_DATA", "")) / "all_notations.gz"
@@ -45,6 +65,10 @@ ALL = Path(os.environ.get("ICONCLASS_DATA", "")) / "all_notations.gz"
 
 @pytest.mark.skipif(not os.environ.get("ICONCLASS_DATA") or not ALL.exists(), reason="set ICONCLASS_DATA to an iconclass/data checkout")
 def test_every_official_notation_is_valid():
-    """The 1,346,423 notations of the official expansion are valid, except the template 32B35(...) and its 12 keys."""
-    missed = [n for n in (line.strip() for line in gzip.open(ALL, "rt")) if not valid(n)]
-    assert all("(...)" in c for c in missed) and len(missed) == 13
+    """The 1,346,423 notations of the official expansion are valid, except the template 32B35(...) and its 12 keys (32B35(...)
+    is missing from notations.txt); so is every template once its name is filled in."""
+    notations = [line.strip() for line in gzip.open(ALL, "rt")]
+    missed = [n for n in notations if not valid(n)]
+    assert all(c.startswith("32B35(...)") for c in missed) and len(missed) == 13
+    filled = [n.replace("(...)", "(A NAME)") for n in notations if "(...)" in n and not n.startswith("32B35(...)")]
+    assert len(filled) > 2000 and [c for c in filled if not valid(c)][:5] == []

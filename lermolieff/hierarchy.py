@@ -2,14 +2,15 @@
 
 The tree is the base tree of iconclass/data at a pinned commit (see `SOURCE`), 40,720 notations, some with several parents.
 On it are read:
-- keys `(+…)`: a key is valid on a notation that declares its key set (or whose nearest declaring ancestor does), and a key
-  has the shorter keys for ancestors: `25G3(+351)` has `25G3(+35)` and `25G3(+3)`;
+- keys `(+…)`: a key is valid on a notation that declares its key set (or whose nearest declaring ancestor does, or the template
+  of its name), and a key has the shorter keys for ancestors: `25G3(+351)` has `25G3(+35)` and `25G3(+3)`; a few key sets take a
+  name (`43C(+4(BALL))`);
 - names: `25G21(CHERRY)` fills the template `25G21(...)`, and a name followed by digits (`61B2(PIUS VI)11`) carries the name
   onto the ancestors that hold the template. Templates `(...)` are walked through but are not codes: never returned;
 - compounds `A:B` (split on the colons outside brackets): the compound itself and the ancestors of each part.
 
-A code the tree does not hold is not valid (`valid` is false). Its ancestors are then those of its longest prefix, in the reading
-of the notation, that the tree holds: `41AA3`, which does not exist, has the ancestors of `41`. The reading of the notation
+A code the tree does not hold is not valid (`valid` is false). Its ancestors are then those of its longest prefix that the tree
+holds: `41AA3`, which does not exist, has those of `41A`; `25F23(+9999)`, an undefined key, those of `25F23`. The reading of the notation
 (each of the first two digits, a letter or doubled letter, each digit, a bracket as one token) was the only one in 0.1; it
 misreads doubled letters (`11HH`, female saints, is a child of `11H`, saints; `11QQ712` is a variant of `11Q712`, and `11QQ`
 does not exist) and keys. It stays available as `notation_ancestors`, to compare with the figures of 0.1.
@@ -34,6 +35,7 @@ del _TREE
 
 TEMPLATE = "(...)"
 KEY = re.compile(r"^(?P<base>.+?)\(\+(?P<suffix>[0-9]+)\)$")
+KEY_NAMED = re.compile(r"^(?P<base>.+?)\(\+(?P<suffix>[0-9]+)\((?P<name>[^()]+)\)\)$")  # 43C(+4(BALL)), 25D31(+3(gold))
 NAME = re.compile(r"^(?P<base>.+?)\((?P<name>[^()+][^()]*)\)$")
 NAME_INSIDE = re.compile(r"^(?P<before>[^()]+)\((?P<name>[^()+][^()]*)\)(?P<after>[0-9]*)$")
 PART = re.compile(r"\d\d?[A-Z]{0,2}\d*(?:\([^)]*\)\d*)*")
@@ -69,14 +71,20 @@ def _walk(start: str) -> set[str]:
     return seen
 
 
+def _template(code: str) -> str | None:
+    """The template a filled name belongs to: 61B2(PIUS VI)11 -> 61B2(...)11, if the tree holds it."""
+    m = NAME_INSIDE.match(code)
+    t = f"{m['before']}{TEMPLATE}{m['after']}" if m else None
+    return t if t in _NODES else None
+
+
 def _key_set(code: str) -> str | None:
     """The key set declared on the code, else on its name template, else on the nearest declaring ancestor."""
-    m = NAME.match(code)
-    template = f"{m['base']}{TEMPLATE}" if m else None
+    template = _template(code)
     for c in (code, template):
         if c and c in _KEY_OF:
             return _KEY_OF[c]
-    level, seen = [template if template in _NODES else code], set()
+    level, seen = [template or code], set()
     while level:
         nxt = []
         for x in level:
@@ -91,24 +99,35 @@ def _key_set(code: str) -> str | None:
 
 
 @lru_cache(maxsize=1 << 16)
-def _resolve(code: str) -> tuple[frozenset[str], bool]:
-    """(the code and its ancestors in the tree, whether the tree holds the code); for a single part only."""
+def _exact(code: str) -> tuple[frozenset[str], bool]:
+    """(the code and its ancestors, True) when the tree holds the code (a single part); (the code alone, False) otherwise."""
     if code in _NODES:
-        return frozenset(x for x in _walk(code) if TEMPLATE not in x), True
-    m = KEY.match(code)
+        return frozenset({code} | {x for x in _walk(code) if TEMPLATE not in x}), True
+    m = KEY.match(code) or KEY_NAMED.match(code)
     if m:
         base, s = m["base"], m["suffix"]
-        a, ok = _resolve(base)
-        ks = _key_set(base)
-        ok = ok and ks is not None and s in _SUFFIXES.get(ks, frozenset())
-        return frozenset(a | {code} | {f"{base}(+{s[:i]})" for i in range(1, len(s))}), ok
-    m = NAME_INSIDE.match(code)
-    if m:
-        template = f"{m['before']}{TEMPLATE}{m['after']}"
-        if template in _NODES:
-            return frozenset({code} | {x.replace(TEMPLATE, f"({m['name']})") for x in _walk(template)}), True
-    for p in sorted(notation_ancestors(code) - {code}, key=len, reverse=True):  # longest prefix the tree holds
-        a, ok = _resolve(p)
+        a, ok = _exact(base)
+        suffixes = _SUFFIXES.get(_key_set(base) or "", frozenset()) if ok else frozenset()
+        named = m.re is KEY_NAMED
+        if (named and ({f"{s}{TEMPLATE}", f"{s}({m['name']})"} & suffixes)) or (not named and s in suffixes):
+            shorter = {f"{base}(+{s[:i]})" for i in range(1, len(s) + named) if s[:i] in suffixes}
+            return frozenset({x for x in a if TEMPLATE not in x} | shorter | {code}), True
+        return frozenset({code}), False
+    template = _template(code)
+    if template:
+        name = f"({NAME_INSIDE.match(code)['name']})"
+        return frozenset({code} | {x.replace(TEMPLATE, name) for x in _walk(template)}), True
+    return frozenset({code}), False
+
+
+@lru_cache(maxsize=1 << 16)
+def _resolve(code: str) -> tuple[frozenset[str], bool]:
+    """_exact, and for a code the tree does not hold, the ancestors of its longest prefix that the tree holds."""
+    a, ok = _exact(code)
+    if ok:
+        return a, True
+    for i in range(len(code) - 1, 0, -1):  # a loop, not a recursion: a code thousands of characters long is fine
+        a, ok = _exact(code[:i])
         if ok:
             return frozenset(a | {code}), False
     return frozenset({code}), False
@@ -162,11 +181,13 @@ def readable(code: str) -> bool:
 def most_specific(codes: list[str]) -> list[str]:
     """Drop every code implied by another one of the list; order kept.
 
-    A code is implied by another when it is one of its ancestors in the tree, or one of its prefixes in the reading of the
-    notation: the heads of 0.1 were trained on that reading, and their vocabularies hold prefixes that are not codes (`11QQ`).
+    A code is implied by another when it is one of its ancestors in the tree; a code the tree does not hold is also implied by a
+    code it is a prefix of in the reading of the notation: the heads of 0.1 were trained on that reading, and their vocabularies
+    hold prefixes that are not codes (`11QQ` beside `11QQ712`).
     """
     codes = list(dict.fromkeys(codes))
     implied: set[str] = set()
     for c in codes:
-        implied |= (ancestors(c) | notation_ancestors(c)) - {c}
+        implied |= ancestors(c) - {c}
+        implied |= {x for x in notation_ancestors(c) - {c} if not valid(x)}
     return [c for c in codes if c not in implied]

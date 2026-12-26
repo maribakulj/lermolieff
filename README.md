@@ -14,22 +14,22 @@ Hierarchical F1: the truth and the prediction are each closed under their ancest
 F1 between the two sets, averaged over images. Test set: the 788 test images of
 [`davanstrien/iconclass-vlm-brillfull`](https://huggingface.co/datasets/davanstrien/iconclass-vlm-brillfull) (revision `8045366`).
 Version 0.1 read the ancestors from the notation itself; that reading misses the parents of doubled letters and keys (see
-`CHANGELOG.md`). On this test set the two measures differ by at most 0.1 point.
+`CHANGELOG.md`). On this test set the figures of 0.1 move by about 0.1 point (c-radio 54.8 → 54.7 %).
 
 | | ICAI 788 | exact codes F1 | seconds per image (T4, batch 1) |
 |---|---|---|---|
-| head, c-radio | **54.8 %** | 0.275 | 0.058 |
+| head, c-radio | **54.7 %** | 0.275 | 0.058 |
 | head, pe-spatial | 46.6 % | 0.203 | 0.074 |
 | Qwen3.5-9B fine-tuned by van Strien ¹ | 48.3 % | 0.262 | — |
-| Qwen3.5-4B fine-tuned by van Strien ¹ | 44.8 % | 0.226 | 2.12 ² |
+| Qwen3.5-4B fine-tuned by van Strien ¹ | 44.7 % | 0.226 | 2.12 ² |
 
 ¹ The per-image greedy outputs published by the author ([`davanstrien/iconclass-eval-preds`](https://huggingface.co/datasets/davanstrien/iconclass-eval-preds),
 revision `a480b42`, `passk/sft*_1ep.json`), re-scored with the measure above; these are not the author's own figures, which use another
 measure. ² Our run of the published 4B checkpoint on 50 ICAI test images; its outputs matched the published ones on only 62 % of those
 images, so this time is indicative of the model, not of the exact run behind the published outputs.
 
-Differences with 95 % intervals (bootstrap over images): pe-spatial − c-radio = −8.1 [−9.2; −7.0] points; c-radio − 9B = +6.5
-[+5.0; +7.9] (0.1: −8.0 [−9.2; −6.9] and +6.5 [+5.1; +7.9]). The rule fixed before computing pe-spatial was to recommend it only if its lower bound stayed above −2 points: c-radio
+Differences with 95 % intervals (bootstrap over images): pe-spatial − c-radio = −8.1 [−9.2; −7.0] points; c-radio − 9B = +6.4
+[+5.0; +7.8] (0.1: −8.0 [−9.2; −6.9] and +6.5 [+5.1; +7.9]). The rule fixed before computing pe-spatial was to recommend it only if its lower bound stayed above −2 points: c-radio
 is recommended. Every figure is recomputed by `python -m lermolieff.rescore icai` from the files installed with the package
 (`lermolieff/resultats/`), the pinned test labels and the author's published outputs (sha256 checked); it gives both measures.
 Per-branch figures (measure of 0.1): `lermolieff/resultats/par_usage.json`.

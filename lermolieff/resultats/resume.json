@@ -2,13 +2,13 @@
  "measure": "hier_f1: ancestors from the official Iconclass tree (0.2); hier_f1_notation: ancestors read from the notation (0.1)",
  "icai788": {
   "c-radio": {
-   "hier_f1": 0.5477,
+   "hier_f1": 0.5473,
    "hier_f1_notation": 0.5478,
    "exact_f1": 0.2746,
    "codes_per_image": 4.97
   },
   "pe-spatial": {
-   "hier_f1": 0.4665,
+   "hier_f1": 0.4663,
    "hier_f1_notation": 0.4676,
    "exact_f1": 0.2027,
    "codes_per_image": 6.32
@@ -20,7 +20,7 @@
    "codes_per_image": 3.43
   },
   "qwen35-9b-sft (van Strien)": {
-   "hier_f1": 0.4831,
+   "hier_f1": 0.4829,
    "hier_f1_notation": 0.4832,
    "exact_f1": 0.2624,
    "codes_per_image": 3.44
@@ -32,9 +32,9 @@
  },
  "pe_minus_c-radio": {
   "icai788": [
-   -0.0812,
-   -0.09194432232153485,
-   -0.07005173326282907
+   -0.0809,
+   -0.09175097836565724,
+   -0.06974862782452748
   ]
  },
  "version_0.1": {

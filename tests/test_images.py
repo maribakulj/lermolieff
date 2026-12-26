@@ -12,6 +12,23 @@ def test_transparent_areas_become_grey():
     assert square(Image.new("RGBA", (10, 20), (0, 0, 255, 255))).getpixel((224, 224)) == (0, 0, 255)
 
 
+def test_transparency_key_becomes_grey():
+    buf = io.BytesIO()
+    Image.new("L", (4, 4), 0).save(buf, "PNG", transparency=0)
+    buf.seek(0)
+    assert to_rgb(Image.open(buf)).getpixel((1, 1)) == GREY
+
+
+def test_16_bit_grey_is_scaled():
+    im = Image.new("I;16", (4, 4), 32768)
+    assert 120 <= to_rgb(im).getpixel((1, 1))[0] <= 135
+
+
+def test_long_frieze_gets_a_small_canvas():
+    out = square(Image.new("RGB", (40000, 400), (200, 0, 0)))
+    assert out.size == (448, 448) and out.getpixel((224, 224)) != GREY and out.getpixel((224, 10)) == GREY
+
+
 def test_exif_orientation_applied():
     im = Image.new("RGB", (40, 20), (0, 0, 0))
     exif = im.getexif()

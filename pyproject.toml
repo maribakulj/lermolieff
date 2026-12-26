@@ -5,7 +5,7 @@ description = "Iconclass codes for images from a frozen image encoder and a smal
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-dependencies = ["numpy", "torch", "pillow", "huggingface_hub"]
+dependencies = ["numpy", "torch", "pillow>=10.1", "huggingface_hub"]
 
 [project.optional-dependencies]
 c-radio = ["transformers", "timm", "einops", "open-clip-torch"]

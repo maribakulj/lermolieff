@@ -25,6 +25,7 @@ def test_most_specific():
     assert most_specific(["25F", "25F23", "46A"]) == ["25F23", "46A"]
     assert most_specific(["11H", "11HH(MARY MAGDALENE)"]) == ["11HH(MARY MAGDALENE)"]  # 11HH is a child of 11H
     assert most_specific(["11QQ", "11QQ712"]) == ["11QQ712"]  # a 0.1 vocabulary entry that is not a code
+    assert most_specific(["31AA2262", "31AA22626"]) == ["31AA2262", "31AA22626"]  # a prefix, but not a parent in the tree
 
 
 def test_terms_split_outside_brackets():

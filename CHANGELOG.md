@@ -11,24 +11,40 @@
   `11Q712`, and 0.1 invented the non-codes `11QQ` and `11QQ7` (46 codes);
 - keys: `25G3(+351)` has the ancestors `25G3(+35)` and `25G3(+3)`, which 0.1 did not give.
 
-The new reading gives the same ancestors and validity as the official expansion on all its 1,346,423 notations
-(`ICONCLASS_DATA=<checkout> pytest tests/test_hierarchy.py`). A code outside the tree is not `valid`; it keeps the ancestors of its
-longest prefix that the tree holds. Compounds are split on the colons outside brackets everywhere, spaces around them trimmed
-(`hierarchy.normalise`). Caches are bounded (`functools.lru_cache`).
+Checks: every notation of the official expansion (1,346,423) is `valid`, except the template `32B35(...)` and its 12 keys, which
+notations.txt lacks; so is every template once its name is filled in, also when digits and a key follow the name
+(`61BB2(HURREM SULTAN)1(+522)`), and keys that take a name (`43C(+4(BALL))`) are read. On all these notations the ancestors are
+the same as those of a separate implementation written for that benchmark. The validity check runs with
+`ICONCLASS_DATA=<checkout of iconclass/data> pytest tests/test_hierarchy.py`.
 
-**Effect on the published figures (ICAI, 788 test images): at most 0.1 point.** c-radio 54.8 % (0.1: 54.8), pe-spatial 46.6 %
-(46.7), Qwen3.5-9B 48.3 % (48.3), 4B 44.8 % (44.8). `rescore` gives both measures. `most_specific` also drops a code that is an
-ancestor in the tree of another predicted code (`11H` beside `11HH(MARY MAGDALENE)`): the heads' published codes are re-filtered
-by this rule before scoring, exact F1 0.2746 (0.2748) for c-radio.
+A code outside the tree is not `valid`; it keeps the ancestors of its longest prefix that the tree holds (`41AA3` those of `41A`,
+the undefined key `25F23(+9999)` those of `25F23`; no shorter key is invented). Compounds are split on the colons outside brackets
+everywhere, spaces around them trimmed (`hierarchy.normalise`). Caches are bounded (`functools.lru_cache`); a code thousands of
+characters long no longer risks a recursion error.
 
-**Images.** `encoders.open_image` opens scans above Pillow's 179-megapixel guard, up to 1 gigapixel (a JPEG above 89 megapixels is
-decoded at a reduced scale, at least 1,792 px on its short side); `square` turns images upright by their EXIF orientation and lays
-transparent areas on the mid grey of the padding instead of black. None of the 87,004 ICAI images (train and test) has an EXIF
-orientation, transparency or more than 250,000 pixels: training and the published figures are unchanged.
+`most_specific` drops a code that is an ancestor in the tree of another code of the list (`11H` beside `11HH(MARY MAGDALENE)`), and
+a non-code that is a prefix of another in the reading of 0.1 (`11QQ` beside `11QQ712`: the vocabularies of the published heads,
+built with that reading, hold such prefixes). It changes the codes of 9 (c-radio) and 6 (pe-spatial) of the 788 test images.
+
+**Effect on the published figures (ICAI, 788 test images): about 0.1 point.** Hierarchical F1, 0.2 (0.1): c-radio 54.7 % (54.8),
+pe-spatial 46.6 % (46.7), Qwen3.5-9B 48.3 % (48.3), 4B 44.7 % (44.8); c-radio − 9B +6.4 [+5.0; +7.8] (+6.5 [+5.1; +7.9]). The
+heads' published codes are re-filtered by the rule above before scoring; exact F1 0.2746 (0.2748) for c-radio. `rescore` gives
+both measures. 13 of the 1,627 distinct test labels are not valid codes (`31000`, `71Z(Maccabees 1:8)`, `44A1(+4)(LEIDEN)`…).
+
+**Images.**
+- `encoders.open_image` opens scans above Pillow's 179-megapixel guard, up to 1 gigapixel (`max_pixels`, 4 GB once decoded).
+  Above 89 megapixels a JPEG is decoded at a reduced scale, and another format is reduced right after decoding, to at least
+  1,792 px on its short side.
+- `square` brings an image longer than 1,792 px down to 1,792 px before padding (0.1 allocated a square canvas on the long side: a
+  40,000 x 4,000 frieze needed 1.6 gigapixels). It turns images upright by their EXIF orientation, lays transparent areas (alpha
+  band or transparency key) on the mid grey of the padding instead of black, and scales 16-bit greyscale to 8 bits instead of
+  clipping it to white. Requires Pillow 10.1.
+- None of the 87,004 ICAI images (train and test) has an EXIF orientation, transparency or more than 250,000 pixels: training and
+  the published figures do not depend on these changes.
 
 **Device.** fp16 autocast was enabled only when the device was the string `"cuda"`; `"cuda:1"` or a `torch.device` ran in fp32
 without warning. It now follows the device type.
 
 **Not changed.** The heads are the same files as in 0.1 (vocabularies built with the reading of 0.1); `head.build_vocab` and
 `head.targets` now use the tree, so a head retrained with 0.2 is not the published one. The padding is still part of the mean of
-the spatial tokens (see the README, Limits).
+the spatial tokens (README, Limits). The per-branch figures (`resultats/par_usage.json`) are those of 0.1.

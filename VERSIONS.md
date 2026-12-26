@@ -1,5 +1,8 @@
 # Tested environment
 
+**0.2.0: the end-to-end check below has not been re-run yet** (it will be before release). The unit tests and the rescoring
+(`python -m lermolieff.rescore icai`) pass with 0.2.0.
+
 End-to-end check (image → codes) of version 0.1.0 (the code of this release), installed with `pip install ".[c-radio,pe-spatial,train]"` in a fresh Kaggle
 environment (Python 3.13.15, NVIDIA Tesla T4), 25/10/2026: for the first 32 test images of
 `davanstrien/iconclass-vlm-brillfull` (revision `8045366`), both variants return exactly the published codes (32/32 each).

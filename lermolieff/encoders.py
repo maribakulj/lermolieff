@@ -19,16 +19,17 @@ def feature_config(name: str) -> str:
 
 
 GREY = (128, 128, 128)
-MAX_PIXELS = 1_000_000_000  # refuse larger images (about 3 GB once decoded) rather than exhaust memory
+MAX_PIXELS = 1_000_000_000  # refuse larger images: decoded, Pillow keeps RGB on 4 bytes a pixel (4 GB at this size)
+WORK_SIDE = 1792  # four times the encoders' input: larger images are brought down to it before padding
 
 
 def open_image(path, max_pixels: int = MAX_PIXELS) -> Image.Image:
     """Open an image of any size up to max_pixels, decoded and turned upright.
 
     Pillow refuses images above about 179 megapixels (its guard against decompression bombs); large museum scans pass that limit.
-    Up to max_pixels the image is opened, and a JPEG above Pillow's limit is decoded at a reduced scale (at least 1,792 px on its
-    short side, four times the input size of the encoders). Smaller images are decoded in full, as in training. Not thread-safe:
-    Pillow's limit is global and is lifted while the header is read.
+    Up to max_pixels the image is opened; above Pillow's limit (89 megapixels), a JPEG is decoded at a reduced scale and any other
+    format is reduced right after decoding, to at least 1,792 px on its short side. Smaller images are decoded in full, as in
+    training. Not thread-safe: Pillow's limit is global and is lifted while the image is read.
     """
     limit = Image.MAX_IMAGE_PIXELS
     Image.MAX_IMAGE_PIXELS = None  # the check below replaces it
@@ -36,28 +37,43 @@ def open_image(path, max_pixels: int = MAX_PIXELS) -> Image.Image:
         im = Image.open(path)  # reads the header only
         if im.width * im.height > max_pixels:
             raise ValueError(f"{path}: {im.width} x {im.height} pixels, above max_pixels={max_pixels:,}")
-        if limit and im.width * im.height > limit and im.format == "JPEG":
-            k = 1792 / min(im.size)
+        big = bool(limit) and im.width * im.height > limit
+        if big and im.format == "JPEG":
+            k = WORK_SIDE / min(im.size)
             im.draft(None, (round(im.width * k), round(im.height * k)))
         im.load()
+        if big and min(im.size) >= 2 * WORK_SIDE:
+            im = im.reduce(min(im.size) // WORK_SIDE)
     finally:
         Image.MAX_IMAGE_PIXELS = limit
     return ImageOps.exif_transpose(im)
 
 
 def to_rgb(im: Image.Image) -> Image.Image:
-    """RGB, with transparent areas laid on the same mid grey as the padding (not on black)."""
-    if im.mode == "RGB":
-        return im
-    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+    """RGB, with transparent areas (alpha band or transparency key) laid on the same mid grey as the padding, not on black;
+    16-bit and float greyscale scaled to 8 bits instead of clipped to white."""
+    if im.has_transparency_data:
         im = im.convert("RGBA")
         return Image.alpha_composite(Image.new("RGBA", im.size, GREY + (255,)), im).convert("RGB")
+    if im.mode == "RGB":
+        return im
+    if im.mode.startswith("I;16") or im.mode in ("I", "F"):
+        a = np.asarray(im, dtype=np.float32)
+        top = 65535.0 if im.mode.startswith("I;16") or a.max() > 255 else 255.0
+        return Image.fromarray(np.clip(a * (255.0 / top), 0, 255).astype(np.uint8), "L").convert("RGB")
     return im.convert("RGB")
 
 
 def square(im: Image.Image) -> Image.Image:
-    """Upright (EXIF orientation), RGB on grey, padded to a square on mid grey, then 448 px bicubic."""
+    """Upright (EXIF orientation), RGB on grey, padded to a square on mid grey, then 448 px bicubic.
+
+    An image longer than 1,792 px is first brought down to 1,792 px on its long side (bicubic), so that the square canvas stays
+    small (a 40,000 x 4,000 frieze would otherwise need a 1.6-gigapixel canvas); no ICAI image is that large.
+    """
     im = to_rgb(ImageOps.exif_transpose(im))
+    if max(im.size) > WORK_SIDE:
+        k = WORK_SIDE / max(im.size)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.BICUBIC)
     s = max(im.size)
     c = Image.new("RGB", (s, s), GREY)
     c.paste(im, ((s - im.width) // 2, (s - im.height) // 2))
