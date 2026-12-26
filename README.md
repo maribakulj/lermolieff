@@ -39,12 +39,16 @@ truth and predictions that anyone can rescore, is being built and will be added 
 
 ## Limits
 
-- The vocabulary holds the codes seen on at least 5 training images and their ancestors (7,907 codes); other codes cannot be produced
+- The vocabulary holds the codes seen on at least 5 training images and their ancestors as read from the notation in 0.1 (7,907
+  codes; under the official tree 602 ancestors are missing); other codes cannot be produced
   directly (10.1 % of the ICAI test codes, 349 of 3,456).
 - A code missing from the catalogue counts as an error, even when the image shows it.
 - An image far from square is padded with grey, and the grey patches enter the mean of the spatial tokens. On the ICAI test, the
   20 images padded by half or more score 39.5 % (c-radio) against 57.9 % for those padded by 10 to 30 %; few images, and their
   subjects differ too. Not padding at all (C-RADIO accepts any size in multiples of 16) needs a retrained head; it is being tested.
+- Train, validation and test are kept apart by byte-identical files only. 3 of the 788 test images are byte-identical to training
+  images, and re-encoded or cropped copies of the same work can sit on both sides; the thresholds are capped at 0.60 (both heads
+  chose the highest value of the grid).
 - One training run, one seed. Epoch and threshold were chosen on validation, but the test set also served to compare systems and to
   choose between encoders: these results are exploratory.
 

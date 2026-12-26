@@ -45,6 +45,14 @@ both measures. 13 of the 1,627 distinct test labels are not valid codes (`31000`
 **Device.** fp16 autocast was enabled only when the device was the string `"cuda"`; `"cuda:1"` or a `torch.device` ran in fp32
 without warning. It now follows the device type.
 
+**Retraining (`train.py`).** Same recipe, seeds, split, grid and tie rule (the lowest threshold) as 0.1; only the bookkeeping
+changes. The journal records the mean loss of the epoch (it held the loss of the last, partial batch) and is restarted by each run;
+`head.pt` and the feature manifests are written atomically; images are read 32 at a time from the shard; targets are kept as bytes;
+`code_sha256` hashes the whole package (it hashed `train.py` alone); `resultats.json` lists the test images byte-identical to a
+training image (3 of 788); a `--limit` too small for a validation set now stops with a message instead of crashing.
+Left as they were, on purpose: no learning-rate schedule and no gradient clipping (they would change the published heads), and a
+validation drawn by byte-identical groups only (near-duplicates can sit on both sides; see Limits).
+
 **Not changed.** The heads are the same files as in 0.1 (vocabularies built with the reading of 0.1); `head.build_vocab` and
 `head.targets` now use the tree, so a head retrained with 0.2 is not the published one. The padding is still part of the mean of
 the spatial tokens (README, Limits). The per-branch figures (`resultats/par_usage.json`) are those of 0.1.
