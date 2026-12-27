@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import torch
 from PIL import Image, ImageOps
@@ -19,7 +21,8 @@ def feature_config(name: str) -> str:
 
 
 GREY = (128, 128, 128)
-MAX_PIXELS = 1_000_000_000  # refuse larger images: decoded, Pillow keeps RGB on 4 bytes a pixel (4 GB at this size)
+MAX_PIXELS = 1_000_000_000  # refuse larger images: decoded, Pillow keeps RGB on 4 bytes a pixel (4 GB at this size, and the
+# peak is about twice that when no reduction applies, while the image is turned upright and converted)
 WORK_SIDE = 1792  # four times the encoders' input: larger images are brought down to it before padding
 
 
@@ -38,29 +41,56 @@ def open_image(path, max_pixels: int = MAX_PIXELS) -> Image.Image:
         if im.width * im.height > max_pixels:
             raise ValueError(f"{path}: {im.width} x {im.height} pixels, above max_pixels={max_pixels:,}")
         big = bool(limit) and im.width * im.height > limit
+        turned = False
         if big and im.format == "JPEG":
             k = WORK_SIDE / min(im.size)
             im.draft(None, (round(im.width * k), round(im.height * k)))
         im.load()
         if big and min(im.size) >= 2 * WORK_SIDE:
+            im = upright(im)  # before any conversion: a conversion through numpy drops the EXIF orientation
+            turned = True
+            if im.mode not in _REDUCIBLE:  # Image.reduce refuses 1, P and 16-bit modes
+                im = to_rgb(im)
             im = im.reduce(min(im.size) // WORK_SIDE)
     finally:
         Image.MAX_IMAGE_PIXELS = limit
-    return ImageOps.exif_transpose(im)
+    return im if turned else upright(im)
+
+
+_REDUCIBLE = {"L", "LA", "RGB", "RGBA", "RGBa", "RGBX", "CMYK", "I", "F"}
+
+
+def upright(im: Image.Image) -> Image.Image:
+    """The image turned by its EXIF orientation; unchanged, with a warning, if its EXIF cannot be read (0.1 ignored EXIF)."""
+    try:
+        return ImageOps.exif_transpose(im)
+    except Exception as e:  # malformed EXIF: TypeError, struct.error, SyntaxError ("not a TIFF file") and others
+        warnings.warn(f"EXIF orientation ignored ({type(e).__name__}: {e})", stacklevel=2)
+        return im
 
 
 def to_rgb(im: Image.Image) -> Image.Image:
     """RGB, with transparent areas (alpha band or transparency key) laid on the same mid grey as the padding, not on black;
     16-bit and float greyscale scaled to 8 bits instead of clipped to white."""
+    if im.mode.startswith("I;16") or im.mode in ("I", "F"):  # before the transparency branch: RGBA would clip 16 bits to white
+        a = np.asarray(im, dtype=np.float32)
+        hi = float(a.max()) if a.size else 0.0
+        if im.mode.startswith("I;16"):
+            top = 65535.0
+        elif im.mode == "F" and hi <= 1.0:
+            top = 1.0  # float images stored in 0..1
+        else:
+            top = 255.0 if hi <= 255 else 65535.0 if hi <= 65535 else hi
+        g = np.clip(a * (255.0 / top), 0, 255).astype(np.uint8)
+        key = im.info.get("transparency")
+        if isinstance(key, (int, float)):
+            g[a == key] = GREY[0]
+        return Image.fromarray(g, "L").convert("RGB")
     if im.has_transparency_data:
         im = im.convert("RGBA")
         return Image.alpha_composite(Image.new("RGBA", im.size, GREY + (255,)), im).convert("RGB")
     if im.mode == "RGB":
         return im
-    if im.mode.startswith("I;16") or im.mode in ("I", "F"):
-        a = np.asarray(im, dtype=np.float32)
-        top = 65535.0 if im.mode.startswith("I;16") or a.max() > 255 else 255.0
-        return Image.fromarray(np.clip(a * (255.0 / top), 0, 255).astype(np.uint8), "L").convert("RGB")
     return im.convert("RGB")
 
 
@@ -70,7 +100,7 @@ def square(im: Image.Image) -> Image.Image:
     An image longer than 1,792 px is first brought down to 1,792 px on its long side (bicubic), so that the square canvas stays
     small (a 40,000 x 4,000 frieze would otherwise need a 1.6-gigapixel canvas); no ICAI image is that large.
     """
-    im = to_rgb(ImageOps.exif_transpose(im))
+    im = to_rgb(upright(im))
     if max(im.size) > WORK_SIDE:
         k = WORK_SIDE / max(im.size)
         im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.BICUBIC)

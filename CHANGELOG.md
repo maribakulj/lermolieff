@@ -19,12 +19,28 @@ the same as those of a separate implementation written for that benchmark. The v
 
 A code outside the tree is not `valid`; it keeps the ancestors of its longest prefix that the tree holds (`41AA3` those of `41A`,
 the undefined key `25F23(+9999)` those of `25F23`; no shorter key is invented). Compounds are split on the colons outside brackets
-everywhere, spaces around them trimmed (`hierarchy.normalise`). Caches are bounded (`functools.lru_cache`); a code thousands of
-characters long no longer risks a recursion error.
+everywhere, spaces around them trimmed, URL escapes decoded and an `https://iconclass.org/` or `iconclass:` prefix removed
+(`hierarchy.normalise`). Two keys in a row and a blank key name are not valid. Caches are bounded (`functools.lru_cache`); the
+fallback looks among the first 256 characters only and does not cache the prefixes it tries, so a code thousands of characters
+long neither recurses nor fills the cache.
 
 `most_specific` drops a code that is an ancestor in the tree of another code of the list (`11H` beside `11HH(MARY MAGDALENE)`), and
 a non-code that is a prefix of another in the reading of 0.1 (`11QQ` beside `11QQ712`: the vocabularies of the published heads,
-built with that reading, hold such prefixes). It changes the codes of 9 (c-radio) and 6 (pe-spatial) of the 788 test images.
+built with that reading, hold such prefixes). It returns codes normalised and drops blanks. It changes the codes of 9 (c-radio)
+and 6 (pe-spatial) of the 788 test images.
+
+**Measures.** `hier_f1` drops blank codes (a blank truth against a blank prediction scored 1); `paired_bootstrap` refuses score
+vectors or groups of different lengths instead of silently drawing from the shorter; the docstring of `branch_f1` says that only
+images whose truth has the branch are scored (the per-branch figures lean towards recall). Floors of the measure on ICAI,
+for reference (c-radio: 54.7 %): the predictions of c-radio shuffled across the test images score 12.6 %, and one fixed list for
+every image, the 20 most frequent ancestors (chosen on the test itself, so an upper value for a constant), 23.6 %.
+
+**Head.** `asym_loss` computes in fp32 (in fp16 it underflowed to NaN); `Head.probs` takes a single vector; `build_vocab`
+normalises the training codes and drops blanks (only a retrained head is affected).
+
+**Prediction.** `predict` reports an unreadable image on stderr and as an `"error"` line, goes on with the others and exits with
+status 1; a head trained on an encoder configuration this version does not know stops with a message naming both; output is
+UTF-8 whatever the console.
 
 **Effect on the published figures (ICAI, 788 test images): about 0.1 point.** Hierarchical F1, 0.2 (0.1): c-radio 54.7 % (54.8),
 pe-spatial 46.6 % (46.7), Qwen3.5-9B 48.3 % (48.3), 4B 44.7 % (44.8); c-radio − 9B +6.4 [+5.0; +7.8] (+6.5 [+5.1; +7.9]). The
@@ -37,7 +53,8 @@ both measures. 13 of the 1,627 distinct test labels are not valid codes (`31000`
   1,792 px on its short side.
 - `square` brings an image longer than 1,792 px down to 1,792 px before padding (0.1 allocated a square canvas on the long side: a
   40,000 x 4,000 frieze needed 1.6 gigapixels). It turns images upright by their EXIF orientation, lays transparent areas (alpha
-  band or transparency key) on the mid grey of the padding instead of black, and scales 16-bit greyscale to 8 bits instead of
+  band or transparency key, also in 16-bit greyscale) on the mid grey of the padding instead of black, and scales 16-bit and float
+  greyscale (0..1 or 0..255) to 8 bits instead of
   clipping it to white. Requires Pillow 10.1.
 - None of the 87,004 ICAI images (train and test) has an EXIF orientation, transparency or more than 250,000 pixels: training and
   the published figures do not depend on these changes.

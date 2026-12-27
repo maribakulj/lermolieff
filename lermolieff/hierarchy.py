@@ -23,6 +23,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import unquote
 
 with gzip.open(Path(__file__).resolve().parent / "iconclass_tree.json.gz", "rt", encoding="utf-8") as _f:
     _TREE = json.load(_f)
@@ -34,6 +35,8 @@ _NODES = set(_PARENTS) | {p for ps in _PARENTS.values() for p in ps}
 del _TREE
 
 TEMPLATE = "(...)"
+PREFIXES = ("https://iconclass.org/", "http://iconclass.org/", "iconclass:")  # stripped by normalise
+MAX_LENGTH = 256  # the fallback looks for a valid prefix among the first MAX_LENGTH characters only
 KEY = re.compile(r"^(?P<base>.+?)\(\+(?P<suffix>[0-9]+)\)$")
 KEY_NAMED = re.compile(r"^(?P<base>.+?)\(\+(?P<suffix>[0-9]+)\((?P<name>[^()]+)\)\)$")  # 43C(+4(BALL)), 25D31(+3(gold))
 NAME = re.compile(r"^(?P<base>.+?)\((?P<name>[^()+][^()]*)\)$")
@@ -57,7 +60,13 @@ def terms(code: str) -> list[str]:
 
 
 def normalise(code: str) -> str:
-    """One form per code: spaces trimmed, also around the colons of a compound (`31A : 25F` is `31A:25F`)."""
+    """One form per code: URL escapes decoded, an iconclass.org address or `iconclass:` prefix removed, spaces trimmed, also
+    around the colons of a compound (`31A : 25F` is `31A:25F`; `https://iconclass.org/25F23%28LION%29` is `25F23(LION)`)."""
+    code = unquote(code).strip()
+    for p in PREFIXES:
+        if code.lower().startswith(p):
+            code = code[len(p):]
+            break
     return ":".join(terms(code))
 
 
@@ -106,6 +115,8 @@ def _exact(code: str) -> tuple[frozenset[str], bool]:
     m = KEY.match(code) or KEY_NAMED.match(code)
     if m:
         base, s = m["base"], m["suffix"]
+        if "(+" in base or (m.re is KEY_NAMED and not m["name"].strip()):  # two keys, or a blank name: not a code
+            return frozenset({code}), False
         a, ok = _exact(base)
         suffixes = _SUFFIXES.get(_key_set(base) or "", frozenset()) if ok else frozenset()
         named = m.re is KEY_NAMED
@@ -126,8 +137,8 @@ def _resolve(code: str) -> tuple[frozenset[str], bool]:
     a, ok = _exact(code)
     if ok:
         return a, True
-    for i in range(len(code) - 1, 0, -1):  # a loop, not a recursion: a code thousands of characters long is fine
-        a, ok = _exact(code[:i])
+    for i in range(min(len(code) - 1, MAX_LENGTH), 0, -1):  # a loop, not a recursion
+        a, ok = _exact.__wrapped__(code[:i])  # uncached: the prefixes of one long code must not fill the cache
         if ok:
             return frozenset(a | {code}), False
     return frozenset({code}), False
@@ -148,7 +159,8 @@ def _ancestors_and_valid(code: str) -> tuple[frozenset[str], bool]:
 
 
 def ancestors(code: str) -> frozenset[str]:
-    """The code and all its ancestors in the official tree (templates `(...)` left out)."""
+    """The code and all its ancestors in the official tree (templates `(...)` left out; a template given as input, such as
+    `25G21(...)`, is returned as itself with its ancestors)."""
     return _ancestors_and_valid(code)[0]
 
 
@@ -159,7 +171,10 @@ def valid(code: str) -> bool:
 
 @lru_cache(maxsize=1 << 16)
 def notation_ancestors(code: str) -> frozenset[str]:
-    """The reading of 0.1: the prefixes of each part ending on a token; an unreadable code is itself only."""
+    """The reading of 0.1: the prefixes of each part ending on a token; an unreadable code is itself only.
+
+    Unlike 0.1, compounds are split on the colons outside brackets only (0.1 split on every colon), so a few figures of 0.1 on
+    compound codes with a colon inside a name are not reproduced exactly."""
     code = normalise(code)
     parts = terms(code)
     out = {code}
@@ -179,13 +194,13 @@ def readable(code: str) -> bool:
 
 
 def most_specific(codes: list[str]) -> list[str]:
-    """Drop every code implied by another one of the list; order kept.
+    """Drop every code implied by another one of the list; order kept, codes normalised, blanks dropped.
 
     A code is implied by another when it is one of its ancestors in the tree; a code the tree does not hold is also implied by a
     code it is a prefix of in the reading of the notation: the heads of 0.1 were trained on that reading, and their vocabularies
     hold prefixes that are not codes (`11QQ` beside `11QQ712`).
     """
-    codes = list(dict.fromkeys(codes))
+    codes = list(dict.fromkeys(n for n in map(normalise, codes) if n))
     implied: set[str] = set()
     for c in codes:
         implied |= ancestors(c) - {c}

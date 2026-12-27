@@ -30,12 +30,14 @@ images, so this time is indicative of the model, not of the exact run behind the
 
 Differences with 95 % intervals (bootstrap over images): pe-spatial − c-radio = −8.1 [−9.2; −7.0] points; c-radio − 9B = +6.4
 [+5.0; +7.8] (0.1: −8.0 [−9.2; −6.9] and +6.5 [+5.1; +7.9]). The rule fixed before computing pe-spatial was to recommend it only if its lower bound stayed above −2 points: c-radio
-is recommended. Every figure is recomputed by `python -m lermolieff.rescore icai` from the files installed with the package
-(`lermolieff/resultats/`), the pinned test labels and the author's published outputs (sha256 checked); it gives both measures.
+is recommended. The scores of the table and these intervals are recomputed by `python -m lermolieff.rescore icai` (install
+`lermolieff[rescore]`) from the files installed with the package (`lermolieff/resultats/`), the pinned test labels and the
+author's published outputs (sha256 checked); it gives both measures. The intervals of 0.1, the times and the figures quoted under
+Limits are not recomputed by it.
 Per-branch figures (measure of 0.1): `lermolieff/resultats/par_usage.json`.
 
 **External test.** A test outside the training corpus (Rijksmuseum paintings, prints and drawings, open data), with a frozen list,
-truth and predictions that anyone can rescore, is being built and will be added before the first release.
+truth and predictions that anyone can rescore, is being built and will be added in a later version.
 
 ## Limits
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from lermolieff.hierarchy import SOURCE, ancestors, notation_ancestors, valid
+from lermolieff.hierarchy import SOURCE, ancestors, most_specific, normalise, notation_ancestors, valid
 
 
 def test_source_is_pinned():
@@ -72,3 +72,21 @@ def test_every_official_notation_is_valid():
     assert all(c.startswith("32B35(...)") for c in missed) and len(missed) == 13
     filled = [n.replace("(...)", "(A NAME)") for n in notations if "(...)" in n and not n.startswith("32B35(...)")]
     assert len(filled) > 2000 and [c for c in filled if not valid(c)][:5] == []
+
+
+def test_repeated_keys_do_not_recurse():
+    code = "25F23" + "(+1)" * 1000
+    assert not valid(code) and "25F23" in ancestors(code)
+
+
+def test_iconclass_urls_and_prefixes():
+    assert normalise("https://iconclass.org/25F23%28LION%29") == "25F23(LION)"
+    assert normalise("iconclass:31A") == "31A"
+
+
+def test_blank_key_name_is_invalid():
+    assert not valid("43C(+4( ))")
+
+
+def test_most_specific_normalises_and_drops_blanks():
+    assert most_specific(["31A : 25F", "", "31A:25F", " 31A"]) == ["31A:25F"]

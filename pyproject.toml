@@ -11,10 +11,11 @@ dependencies = ["numpy", "torch", "pillow>=10.1", "huggingface_hub"]
 c-radio = ["transformers", "timm", "einops", "open-clip-torch"]
 pe-spatial = ["timm", "torchvision", "safetensors"]
 train = ["pyarrow"]
+rescore = ["pyarrow"]
 test = ["pytest"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]  # license = "MIT" as a string (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
