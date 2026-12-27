@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .hierarchy import ancestors, most_specific
+from .hierarchy import ancestors, most_specific, normalise
 
 MIN_COUNT = 5  # codes seen on at least 5 training images, with their ancestors
 
@@ -13,7 +13,7 @@ MIN_COUNT = 5  # codes seen on at least 5 training images, with their ancestors
 def build_vocab(labels: list[list[str]]) -> list[str]:
     counts: dict[str, int] = {}
     for y in labels:
-        for c in set(y):
+        for c in {n for n in map(normalise, y) if n}:
             counts[c] = counts.get(c, 0) + 1
     return sorted({a for c, n in counts.items() if n >= MIN_COUNT for a in ancestors(c)})
 
@@ -36,7 +36,7 @@ def make_head(in_dim: int, n_codes: int) -> torch.nn.Module:
 
 def asym_loss(logits, y, gn=4.0, gp=0.0, clip=0.05):
     """Asymmetric loss; every absent label is a negative (catalogue incompleteness is not masked)."""
-    p = torch.sigmoid(logits)
+    p = torch.sigmoid(logits.float())  # in fp16, (1 - pn) ** 4 and the logs underflow to NaN
     pn = (p - clip).clamp(min=0)
     lp = y * (1 - p) ** gp * torch.log(p.clamp(min=1e-8))
     ln = (1 - y) * pn ** gn * torch.log((1 - pn).clamp(min=1e-8))
@@ -56,7 +56,7 @@ class Head:
 
     @torch.no_grad()
     def probs(self, x: np.ndarray) -> np.ndarray:
-        x = torch.from_numpy(np.asarray(x, dtype=np.float32))
+        x = torch.from_numpy(np.atleast_2d(np.asarray(x, dtype=np.float32)))  # one vector is one image
         return torch.cat([torch.sigmoid(self.net(x[i:i + 4096].to(self.device))) for i in range(0, len(x), 4096)]).cpu().numpy()
 
     def predict(self, x: np.ndarray, threshold: float | None = None) -> list[list[str]]:

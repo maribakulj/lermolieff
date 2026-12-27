@@ -1,24 +1,25 @@
 [project]
 name = "lermolieff"
-version = "0.1.0"
+version = "0.2.0"
 description = "Iconclass codes for images from a frozen image encoder and a small trained head"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-dependencies = ["numpy", "torch", "pillow", "huggingface_hub"]
+dependencies = ["numpy", "torch", "pillow>=10.1", "huggingface_hub"]
 
 [project.optional-dependencies]
 c-radio = ["transformers", "timm", "einops", "open-clip-torch"]
 pe-spatial = ["timm", "torchvision", "safetensors"]
 train = ["pyarrow"]
+rescore = ["pyarrow"]
 test = ["pytest"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]  # license = "MIT" as a string (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["lermolieff"]
 
 [tool.setuptools.package-data]
-lermolieff = ["resultats/*.json"]
+lermolieff = ["resultats/*.json", "iconclass_tree.json.gz"]
